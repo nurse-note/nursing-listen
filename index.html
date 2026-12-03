@@ -118,6 +118,10 @@ body.home main{padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
 .mixbar{position:sticky;z-index:5;bottom:calc(10px + env(safe-area-inset-bottom,0px));background:var(--surface);border:2px solid var(--accent);border-radius:16px;padding:12px 14px;box-shadow:var(--shadow);font-size:14px;margin-top:4px}
 s.cut{text-decoration:line-through;text-decoration-thickness:2px;text-decoration-color:var(--crit);opacity:.55;cursor:pointer}
 .cutbar{position:fixed;z-index:55;transform:translateX(-50%)}
+mark.hil{background:linear-gradient(transparent 35%, rgba(255,214,0,.75) 35%);color:inherit;padding:0 1px;border-radius:2px;cursor:pointer}
+@media (prefers-color-scheme:dark){mark.hil{background:linear-gradient(transparent 35%, rgba(240,185,58,.55) 35%)}}
+.cutbar{display:flex;gap:6px}
+#hilBtn{background:#B98A00!important}
 .cutbar button{border:0;background:#14304A;color:#fff;border-radius:10px;padding:9px 14px;min-height:42px;font-size:14px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.25);white-space:nowrap}
 .src{font-size:12.5px;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:12px;padding:10px 12px;margin-top:12px}
 .src a{color:var(--accent)}
@@ -276,7 +280,7 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:10px
   <div class="vbar"><b id="vTitle"></b><button id="vOut" aria-label="축소">－</button><button id="vIn" aria-label="확대">＋</button><button id="vClose" aria-label="닫기">닫기</button></div>
   <div class="vscroll" id="vScroll"><img id="vImg" alt=""></div>
 </div>
-<div class="cutbar" id="cutbar" hidden><button type="button" id="cutBtn"></button></div>
+<div class="cutbar" id="cutbar" hidden><button type="button" id="hilBtn">🖍 형광펜</button><button type="button" id="cutBtn"></button></div>
 <div class="night" id="night" hidden>
   <div class="nl" id="nightLbl"></div>
   <div class="nh">화면을 두 번 누르면 돌아가요</div>
@@ -284,7 +288,7 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:10px
 
 <script>
 "use strict";
-const VERSION = "1.7.0", VDATE = "2026-12-03";
+const VERSION = "1.8.0", VDATE = "2026-12-03";
 /* ===== 데이터 =====
    lab: 화면 번호 / sl: 읽을 번호 / crit: 원본 * 표시
    t: 본문(원본 표기) / list: 목록 / kv: 표 / st: 본문 읽기용(선택)
@@ -676,17 +680,22 @@ let DK = null, D = [], SECS = [];
 
 /* ===== 저장 ===== */
 const LS = "vs-voca-v1";
-let S = {deck:"",mode:"all",order:"seq",rate:"0.9",rep:"1",gap:"1800",acts:true,recall:false,follow:true,mask:false,enVoice:false,voice:"",stars:{},stT:{},skip:{},skT:{},cut:{},ctT:{},cfgT:0,dd:{st:{},sk:{},ct:{}},owner:null,sec:"all",last:""};
+let S = {deck:"",mode:"all",order:"seq",rate:"0.9",rep:"1",gap:"1800",acts:true,recall:false,follow:true,mask:false,enVoice:false,voice:"",stars:{},stT:{},skip:{},skT:{},cut:{},ctT:{},hil:{},hlT:{},cfgT:0,dd:{st:{},sk:{},ct:{},hl:{}},owner:null,sec:"all",last:""};
 try{ const o = JSON.parse(localStorage.getItem(LS)||"null"); if(o) S = Object.assign(S,o); }catch(e){}
 if(!["0.7","0.9","1.1"].includes(String(S.rate))) S.rate = ({"0.8":"0.7","1":"0.9","1.25":"1.1"})[String(S.rate)] || "0.9";
-S.skip=S.skip||{}; S.skT=S.skT||{}; S.cut=S.cut||{}; S.ctT=S.ctT||{}; S.dd=S.dd||{}; S.dd.st=S.dd.st||{}; S.dd.sk=S.dd.sk||{}; S.dd.ct=S.dd.ct||{};
+S.skip=S.skip||{}; S.skT=S.skT||{}; S.cut=S.cut||{}; S.ctT=S.ctT||{}; S.dd=S.dd||{}; S.dd.st=S.dd.st||{}; S.dd.sk=S.dd.sk||{}; S.dd.ct=S.dd.ct||{}; S.hil=S.hil||{}; S.hlT=S.hlT||{}; S.dd.hl=S.dd.hl||{};
 /* ===== 줄 긋기(읽기에서 제외할 글자) ===== S.cut[항목id] = { b:[본문 글자], l0:[대사1 글자], a0:[동작1 글자] } */
 function cutsOf(id,f){ const c=S.cut[id]; return (c && c[f]) || []; }
 function reEsc(x){ return x.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"); }
-function hl(txt, ph){ /* 줄 그은 글자에 <s> 표시 */
-  if(!ph.length) return esc(txt);
-  const re = new RegExp("("+ph.slice().sort((a,b)=>b.length-a.length).map(reEsc).join("|")+")","g");
-  return String(txt).split(re).map((part,i)=> i%2 ? `<s class="cut" data-cutph="${esc(part)}">${esc(part)}</s>` : esc(part)).join("");
+function hilsOf(id,f){ const c=S.hil[id]; return (c && c[f]) || []; }
+function hl(txt, ph, hp){ /* 줄 그은 글자는 <s>, 형광펜 글자는 <mark> */
+  hp = hp || [];
+  const all = [...new Set(ph.concat(hp))].filter(Boolean);
+  if(!all.length) return esc(txt);
+  const re = new RegExp("("+all.sort((a,b)=>b.length-a.length).map(reEsc).join("|")+")","g");
+  return String(txt).split(re).map((part,i)=> !(i%2) ? esc(part)
+    : ph.includes(part) ? `<s class="cut" data-cutph="${esc(part)}">${esc(part)}</s>`
+    : `<mark class="hil" data-hilph="${esc(part)}">${esc(part)}</mark>`).join("");
 }
 function cutText(txt, ph){
   let t = String(txt||"");
@@ -708,7 +717,7 @@ const userOpen = new Set(), autoOpen = new Set(), revealed = new Set();
 let curId = null;
 
 function chipsDef(){
-  return [{k:"all",n:"전체"}].concat(SECS).concat([{k:"crit",n:"* 항목"},{k:"lines",n:"대사 있는 것"},{k:"star",n:"★ 별표"},{k:"skip",n:"읽기 제외"}])
+  return [{k:"all",n:"전체"}].concat(SECS).concat([{k:"crit",n:"* 항목"},{k:"lines",n:"대사 있는 것"},{k:"star",n:"★ 별표"},{k:"skip",n:"읽기 제외"},{k:"hil",n:"🖍 형광펜"}])
     .filter(c=> c.k==="all" || c.k==="star" || c.k===S.sec || D.some(d=>inSec(d,c.k)));
 }
 function inSec(d,k){
@@ -717,6 +726,7 @@ function inSec(d,k){
   if(k==="lines") return !!(d.lines&&d.lines.length);
   if(k==="star") return !!S.stars[d.id];
   if(k==="skip") return !!S.skip[d.id];
+  if(k==="hil") return !!S.hil[d.id];
   return d.sec===k;
 }
 function plain(d){
@@ -750,22 +760,22 @@ function itemHTML(d){
   const open = userOpen.has(d.id)||autoOpen.has(d.id);
   const secName = (SECS.find(s=>s.k===d.sec)||{}).n;
   let body = "";
-  const cb = cutsOf(d.id,"b");
-  if(d.t) body += `<p class="it" data-cut="b">${hl(d.t,cb)}${d.sup&&!d.kv?'<span class="badge sup">보충</span>':''}</p>`;
-  if(d.list) body += `<div class="it" data-cut="b"><ul>${d.list.map(x=>`<li>${hl(x,cb)}</li>`).join("")}</ul></div>`;
-  if(d.kv) body += `<dl class="kv" data-cut="b">${d.kv.map(([k,v])=>`<dt>${hl(k,cb)}</dt><dd>${hl(v,cb)}</dd>`).join("")}</dl>`;
+  const cb = cutsOf(d.id,"b"), hb = hilsOf(d.id,"b");
+  if(d.t) body += `<p class="it" data-cut="b">${hl(d.t,cb,hb)}${d.sup&&!d.kv?'<span class="badge sup">보충</span>':''}</p>`;
+  if(d.list) body += `<div class="it" data-cut="b"><ul>${d.list.map(x=>`<li>${hl(x,cb,hb)}</li>`).join("")}</ul></div>`;
+  if(d.kv) body += `<dl class="kv" data-cut="b">${d.kv.map(([k,v])=>`<dt>${hl(k,cb,hb)}</dt><dd>${hl(v,cb,hb)}</dd>`).join("")}</dl>`;
   if(d.lines&&d.lines.length){
     body += `<div class="lines">${d.lines.map((l,i)=>{
       const key=d.id+":"+i;
       const m = S.mask && !revealed.has(key) && d.id!==curId;
-      return `<p class="say${l.who?' pt':''}${m?' masked':''}" data-key="${key}" data-cut="l${i}">${l.who?`<span class="who">${esc(l.who)}</span>`:''}${l.pre?`<span class="who">${esc(l.pre)}</span>`:''}“${hl(l.t,cutsOf(d.id,"l"+i))}”${l.sup?'<span class="badge sup">보충</span>':''}</p>`;
+      return `<p class="say${l.who?' pt':''}${m?' masked':''}" data-key="${key}" data-cut="l${i}">${l.who?`<span class="who">${esc(l.who)}</span>`:''}${l.pre?`<span class="who">${esc(l.pre)}</span>`:''}“${hl(l.t,cutsOf(d.id,"l"+i),hilsOf(d.id,"l"+i))}”${l.sup?'<span class="badge sup">보충</span>':''}</p>`;
     }).join("")}</div>`;
   }
   const hasMore = (d.acts&&d.acts.length)||(d.tips&&d.tips.length);
   let more = "";
   if(hasMore){
     more = `<div class="more"${open?'':' hidden'}>`+
-      (d.acts||[]).map((a,i)=>`<p class="act" data-cut="a${i}"><b>${a.sup?'동작·예시 (보충)':'동작'}</b>${hl(a.t,cutsOf(d.id,"a"+i))}</p>`).join("")+
+      (d.acts||[]).map((a,i)=>`<p class="act" data-cut="a${i}"><b>${a.sup?'동작·예시 (보충)':'동작'}</b>${hl(a.t,cutsOf(d.id,"a"+i),hilsOf(d.id,"a"+i))}</p>`).join("")+
       (d.tips||[]).map(t=>`<p class="tip k${t.k}"><b>${TIPLAB[t.k]}</b>${esc(t.t)}</p>`).join("")+`</div>`;
   }
   const kindTxt = d.kind || secName;
@@ -970,6 +980,7 @@ let cutPending = null;
 function hideCutbar(){ $("#cutbar").hidden = true; cutPending = null; }
 function showCutbar(rect, label, act){
   const bar = $("#cutbar"); $("#cutBtn").textContent = label; cutPending = act; bar.hidden = false;
+  $("#hilBtn").hidden = act.kind!=="add";
   const h = 46, vw = window.innerWidth, vh = window.innerHeight;
   let top = rect.bottom + 10; if(top + h > vh - 150) top = Math.max(70, rect.top - h - 10);
   top = Math.min(Math.max(70, top), vh - 200);
@@ -991,8 +1002,21 @@ function checkSel(){
   showCutbar(r.getBoundingClientRect(), "✂ 읽기에서 제외", {kind:"add", id, field, ph});
 }
 $("#cutBtn").addEventListener("pointerdown",e=>e.preventDefault());
+$("#hilBtn").addEventListener("pointerdown",e=>e.preventDefault());
+function hilChanged(id){ S.hlT[id]=Date.now(); S.dd.hl[id]=1; changed(); rerenderItem(id); if(S.sec==="hil"){ render(); } }
+$("#hilBtn").addEventListener("click",()=>{
+  const a = cutPending; if(!a || a.kind!=="add") return;
+  const c = S.hil[a.id] = S.hil[a.id] || {};
+  c[a.field] = (c[a.field]||[]).filter(x=>x!==a.ph && !a.ph.includes(x)); c[a.field].push(a.ph);
+  try{ window.getSelection().removeAllRanges(); }catch(e){}
+  hideCutbar(); hilChanged(a.id); renderChips();
+});
 $("#cutBtn").addEventListener("click",()=>{
   const a = cutPending; if(!a) return;
+  if(a.kind==="hdel"){
+    const h = S.hil[a.id] || {}; h[a.field] = (h[a.field]||[]).filter(x=>x!==a.ph); if(!h[a.field].length) delete h[a.field]; if(!Object.keys(h).length) delete S.hil[a.id];
+    hideCutbar(); hilChanged(a.id); renderChips(); return;
+  }
   const c = S.cut[a.id] = S.cut[a.id] || {};
   if(a.kind==="add"){ c[a.field] = (c[a.field]||[]).filter(x=>x!==a.ph && !a.ph.includes(x)); c[a.field].push(a.ph); }
   else { c[a.field] = (c[a.field]||[]).filter(x=>x!==a.ph); if(!c[a.field].length) delete c[a.field]; if(!Object.keys(c).length) delete S.cut[a.id]; }
@@ -1000,12 +1024,15 @@ $("#cutBtn").addEventListener("click",()=>{
   hideCutbar(); cutChanged(a.id);
 });
 listEl.addEventListener("click",e=>{
+  const m = e.target.closest("mark.hil");
+  if(m){ const f=m.closest("[data-cut]"), item=m.closest(".item"); if(f&&item){ e.stopPropagation();
+    showCutbar(m.getBoundingClientRect(), "형광펜 지우기", {kind:"hdel", id:item.dataset.id, field:f.dataset.cut, ph:m.dataset.hilph}); } return; }
   const s = e.target.closest("s.cut"); if(!s) return;
   const f = s.closest("[data-cut]"), item = s.closest(".item"); if(!f||!item) return;
   e.stopPropagation();
   showCutbar(s.getBoundingClientRect(), "줄 지우기 (다시 읽기)", {kind:"del", id:item.dataset.id, field:f.dataset.cut, ph:s.dataset.cutph});
 }, true);
-window.addEventListener("scroll",()=>{ if(cutPending && cutPending.kind==="del") hideCutbar(); }, {passive:true});
+window.addEventListener("scroll",()=>{ if(cutPending && (cutPending.kind==="del"||cutPending.kind==="hdel")) hideCutbar(); }, {passive:true});
 
 /* 설정 UI */
 function bindSettings(){
@@ -1423,7 +1450,7 @@ if(synth){ loadVoices(); try{ synth.addEventListener("voiceschanged", loadVoices
 window.KN = { get S(){ return S; }, save: ()=>save(), refresh: ()=>refreshAll() };
 window.__VS = {get D(){return D;}, openDeck, goHome, buildSpeech, sayify, segs, get order(){return order;}, get pos(){return pos;}, get cur(){return curId;}};
 </script>
-<script type="module" src="sync.js?v=1.7.0"></script>
+<script type="module" src="sync.js?v=1.8.0"></script>
 <script>
 if ("serviceWorker" in navigator) { window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); }); }
 </script>
