@@ -18,7 +18,7 @@ const KN = () => window.KN;
 const STATUS = {
   loading: "동기화 기능을 불러오는 중…",
   failed: "동기화 기능을 불러오지 못했어요. 인터넷 연결을 확인한 뒤 앱을 다시 열어 주세요. (듣기는 그대로 할 수 있어요)",
-  out: "간호학 단어장과 같은 계정으로 로그인하면 별표·읽기 제외·재생 설정이 휴대폰·PC에서 똑같이 맞춰져요.",
+  out: "간호학 단어장과 같은 계정으로 로그인하면 별표·읽기 제외·줄 긋기·재생 설정이 휴대폰·PC에서 똑같이 맞춰져요.",
   syncing: "동기화 중…",
   synced: "동기화됨",
   pending: "올릴 기록이 있어요",
@@ -112,7 +112,7 @@ async function resetPw(email) {
 
 // ----- 합치기: 별표는 항목마다, 설정은 통째로 더 최근(t가 큰) 것을 남깁니다 -----
 // 항목별 표시 두 가지: st = 별표(S.stars), sk = 읽기 제외(S.skip)
-const MARKS = [["st", "stars", "stT"], ["sk", "skip", "skT"]];
+const MARKS = [["st", "stars", "stT"], ["sk", "skip", "skT"], ["ct", "cut", "ctT"]]; // ct = 줄 그은 글자(값이 목록)
 function ensure(S) {
   S.dd = S.dd || {}; S.cfgT = S.cfgT || 0;
   MARKS.forEach(([k, v, t]) => { S[v] = S[v] || {}; S[t] = S[t] || {}; S.dd[k] = S.dd[k] || {}; });
@@ -124,7 +124,7 @@ function mergeRemote(ls) {
     for (const id in rm) {
       const r = rm[id]; if (!r || typeof r !== "object") continue;
       if ((r.t || 0) > (S[t][id] || 0)) {
-        if (r.v) S[v][id] = 1; else delete S[v][id];
+        if (r.v) S[v][id] = (r.v === 1 ? 1 : r.v); else delete S[v][id];
         S[t][id] = r.t || 0; delete S.dd[k][id]; changed = true;
       }
     }
@@ -159,7 +159,7 @@ async function flush(manual) {
   MARKS.forEach(([k, v, t]) => {
     const ids = Object.keys(S.dd[k]); if (!ids.length) return;
     const m = {}; sent[k] = {};
-    ids.forEach((id) => { m[id] = { v: S[v][id] ? 1 : 0, t: S[t][id] || Date.now() }; sent[k][id] = m[id].t; n++; });
+    ids.forEach((id) => { const val = S[v][id]; m[id] = { v: val ? (val === 1 ? 1 : val) : 0, t: S[t][id] || Date.now() }; sent[k][id] = m[id].t; n++; });
     ls[k] = m;
   });
   if (!n && !sendCfg) { if (status !== "denied") setStatus("synced"); return; }
@@ -206,7 +206,7 @@ function attach(u) {
   if (!user) { setStatus("out"); return; }
   const S = KN().S; ensure(S);
   // 이 기기에서 다른 계정을 쓰던 기록이면 섞지 않고 새 계정 기록으로 바꿉니다.
-  if (S.owner && S.owner !== user.uid) { S.stars = {}; S.stT = {}; S.skip = {}; S.skT = {}; S.dd = { st: {}, sk: {} }; S.cfgT = 0; }
+  if (S.owner && S.owner !== user.uid) { S.stars = {}; S.stT = {}; S.skip = {}; S.skT = {}; S.cut = {}; S.ctT = {}; S.dd = { st: {}, sk: {}, ct: {} }; S.cfgT = 0; }
   S.owner = user.uid; KN().save(true); KN().refresh();
   setStatus("syncing");
   let first = true;
